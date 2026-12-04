@@ -1,20 +1,26 @@
 (ns advent2026.core)
 (require '[clojure.java.io :as io])
 (require '[clojure.string :as str])
+(require '[clojure.set :as set])
 
 ; +---------+
 ; | Parsers |
 ; +---------+
 
-; Parse data from file into list
+; Parse data from file into list (For day 1/2)
 (defn parse-int [file-path]
   (with-open [rdr (io/reader file-path)]
     (doall (map #(Integer/parseInt %) (line-seq rdr)))))
 
-; Parse data from filei nto list as binary
+; Parse data from file into list as binary (For day 3)
 (defn parse-binary [file-path]
   (with-open [rdr (io/reader file-path)]
     (mapv #(BigInteger. (str/trim %) 2) (line-seq rdr))))
+
+; Parse data from file into list of arrays of individual hex digits (For day 4)
+(defn parse-list-digits [file-path]
+  (with-open [rdr (io/reader file-path)]
+    (doall (vec (for [line (line-seq rdr)] (mapv #(Character/digit % 16) line))))))
 
 ; +-------+
 ; | Day 1 |
@@ -128,3 +134,34 @@
         (recur (inc x) y (+ acc (if (contains? (get coords y) x) (check-all-rotations coords x y) 0)))
         acc)
       (recur 0 (inc y) acc))))
+
+
+; +-------+
+; | Day 4 |
+; +-------+
+
+(defn can-fold [code block-size] 
+  (let [parts (vec (partition-all block-size code))] 
+    (loop [current 0 result (vec (repeat block-size 0))] 
+      (if (< current (count parts)) 
+        (let [new-result (mapv #(if (even? %) (quot % 2) %) (mapv + (get parts current) result))]
+          (if (every? true?
+                (map (fn [new old part]
+                   (or (= new old) (= new part))) new-result result (get parts current)))
+            (recur (inc current) new-result) 
+            false))
+        true))))
+
+(defn process-code [code] 
+  (loop [block-size 1] 
+    (if (< block-size (count code))
+      (if (can-fold code block-size) 
+        block-size
+        (recur (inc block-size)))
+      block-size)))
+
+(defn day4 [codes] 
+  (loop [item 0 acc 0] (
+    if (< item (count codes)) 
+      (recur (inc item) (+ acc (process-code (get codes item)))) 
+      acc)))
