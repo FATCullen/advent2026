@@ -165,3 +165,46 @@
     if (< item (count codes)) 
       (recur (inc item) (+ acc (process-code (get codes item)))) 
       acc)))
+
+
+; +-------+
+; | Day 5 |
+; +-------+
+
+(def commands #{:nop :9 :bksp :*9 :div2 :*5 :oct :1->9 :0->2 :3})
+
+(defn microwave-command [expr num]
+  (cond
+    (= expr :nop)  num
+    (= expr :9)    (+ 9 (* 10 num))
+    (= expr :bksp) (quot num 10)
+    (= expr :*9)   (* 9 num)
+    (= expr :div2) (quot num 2)
+    (= expr :*5)   (* 5 num)
+    (= expr :oct)  (Integer/parseInt (format "%o" num))
+    (= expr :1->9) (Integer/parseInt (str/replace (str num) "1" "9"))
+    (= expr :0->2) (Integer/parseInt (str/replace (str num) "0" "2"))
+    (= expr :3)    (+ 3 (* 10 num))
+    :else (println "error")))
+
+(defn day5p1 [] 
+  (reduce +
+    (into #{} 
+      (for [x commands y commands z commands] 
+        (->> 0 (microwave-command x) (microwave-command y) (microwave-command z))))))
+
+; Part 2
+; ------
+
+(def day5p2-result (atom #{}))
+
+(defn day5p2 []
+  (loop [current #{0}]
+    (let [results 
+      (set/select #(and (< % 10000) (not (contains? @day5p2-result %)))
+        (into #{} (for [expr commands num current] 
+          (microwave-command expr num))))]
+      (if (empty? results) nil
+        (do 
+          (swap! day5p2-result into results)
+          (recur results))))))
