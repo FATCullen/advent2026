@@ -10,7 +10,7 @@
 ; Parse data from file into list (For day 1/2)
 (defn parse-int [file-path]
   (with-open [rdr (io/reader file-path)]
-    (doall (map #(Integer/parseInt %) (line-seq rdr)))))
+    (doall (map #(parse-long %) (line-seq rdr)))))
 
 ; Parse data from file into list as binary (For day 3)
 (defn parse-binary [file-path]
@@ -20,7 +20,14 @@
 ; Parse data from file into list of arrays of individual hex digits (For day 4)
 (defn parse-list-digits [file-path]
   (with-open [rdr (io/reader file-path)]
-    (doall (vec (for [line (line-seq rdr)] (mapv #(Character/digit % 16) line))))))
+    (doall (vec (for [line (line-seq rdr)] 
+      (mapv #(Character/digit % 16) line))))))
+
+; Parse data from file into list of lists split by spaces (For day 6)
+(defn parse-list-lists [file-path]
+  (with-open [rdr (io/reader file-path)]
+    (doall (for [line (line-seq rdr)] 
+      (doall (map parse-long (str/split (str/trim line) #"\s+")))))))
 
 ; +-------+
 ; | Day 1 |
@@ -126,7 +133,7 @@
         acc)
       (recur 0 (inc y2) acc))))
 
-; Recursivley runs through every point and sums the result of square checks
+; Recursively runs through every point and sums the result of square checks
 (defn day3p2 [coords]
   (loop [x 0 y 0 acc 0]
     (if (< x (count coords)) 
@@ -181,9 +188,9 @@
     (= expr :*9)   (* 9 num)
     (= expr :div2) (quot num 2)
     (= expr :*5)   (* 5 num)
-    (= expr :oct)  (Integer/parseInt (format "%o" num))
-    (= expr :1->9) (Integer/parseInt (str/replace (str num) "1" "9"))
-    (= expr :0->2) (Integer/parseInt (str/replace (str num) "0" "2"))
+    (= expr :oct)  (parse-long (format "%o" num))
+    (= expr :1->9) (parse-long (str/replace (str num) "1" "9"))
+    (= expr :0->2) (parse-long (str/replace (str num) "0" "2"))
     (= expr :3)    (+ 3 (* 10 num))
     :else (println "error")))
 
@@ -196,15 +203,55 @@
 ; Part 2
 ; ------
 
-(def day5p2-result (atom #{}))
-
 (defn day5p2 []
-  (loop [current #{0}]
-    (let [results 
-      (set/select #(and (< % 10000) (not (contains? @day5p2-result %)))
-        (into #{} (for [expr commands num current] 
-          (microwave-command expr num))))]
-      (if (empty? results) nil
-        (do 
-          (swap! day5p2-result into results)
-          (recur results))))))
+  (reduce +
+    (loop [frontier #{0} result #{}]
+      (let [next 
+        (set/select #(and (< % 10000) (not (contains? result %)))
+          (into #{} (for [expr commands num frontier] 
+            (microwave-command expr num))))]
+        (if (empty? next) result
+          (recur next (set/union result next)))))))
+
+
+; +-------+
+; | Day 6 |
+; +-------+
+
+(defn form-connections-map [file-path]
+  (let [result (atom {})]
+    (loop [raw (parse-list-lists file-path)]
+      (if (empty? raw)
+        result
+        (let [current (first raw)]
+          (do 
+            (doseq [x (rest current)]
+              (swap! result update (first current) (fnil conj #{}) x) 
+              (swap! result update x (fnil conj #{}) (first current)))
+            (recur (rest raw))))))))
+
+; To find corners (which are (1625 280 395 1276))
+(defn find-corners [con-map]
+  (for [[key val] con-map :when (= 2 (count val))] key))
+
+(defn find-all-at-distance [con-map start distance]
+  (loop [frontier #{start} prev #{} depth distance] 
+    (if (= 0 depth) 
+      frontier
+      (let [next-frontier (set/difference (reduce into #{} (for [x frontier] (get con-map x))) prev)] 
+        (recur next-frontier frontier (dec depth))))))
+
+(defn day6p1 [file-path] 
+  (let [con-map @(form-connections-map file-path)]
+  (apply set/intersection (for [corner (find-corners con-map)]
+    (find-all-at-distance con-map corner 40)))))
+
+; Part 2
+; ------
+
+(defn find-distance [con-map start target]
+  (loop [frontier #{start} prev #{} depth 0] 
+    (if (contains? frontier target) 
+      depth
+      (let [next-frontier (set/difference (reduce into #{} (for [x frontier] (get con-map x))) prev)] 
+        (recur next-frontier frontier (inc depth))))))
