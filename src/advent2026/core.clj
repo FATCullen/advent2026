@@ -24,10 +24,10 @@
       (mapv #(Character/digit % 16) line))))))
 
 ; Parse data from file into list of lists split by spaces (For day 6)
-(defn parse-list-lists [file-path]
+(defn parse-list-lists [file-path outer-type parse]
   (with-open [rdr (io/reader file-path)]
-    (doall (for [line (line-seq rdr)] 
-      (doall (map parse-long (str/split (str/trim line) #"\s+")))))))
+    (doall (outer-type (for [line (line-seq rdr)] 
+      (doall (map parse (str/split (str/trim line) #"\s+"))))))))
 
 ; +-------+
 ; | Day 1 |
@@ -220,7 +220,7 @@
 
 (defn form-connections-map [file-path]
   (let [result (atom {})]
-    (loop [raw (parse-list-lists file-path)]
+    (loop [raw (parse-list-lists file-path identity parse-long)]
       (if (empty? raw)
         result
         (let [current (first raw)]
@@ -255,3 +255,45 @@
       depth
       (let [next-frontier (set/difference (reduce into #{} (for [x frontier] (get con-map x))) prev)] 
         (recur next-frontier frontier (inc depth))))))
+
+
+; +-------+
+; | Day 7 |
+; +-------+
+
+(defn day7-init [file-path]
+  (reduce
+    (fn [equations [w x y z]]
+      (conj equations
+        (cond
+          (some? z)
+            {:lhs {w 1 z -1} :rhs [(parse-long (name x)) (parse-long (name y))]}
+          (some? (parse-long (name x)))
+            {:lhs {w 1} :rhs [(parse-long (name x)) (parse-long (name y))]}
+          :else
+            {:lhs {w 2 x -1 y -1} :rhs [0 0]})))
+    #{}
+    (parse-list-lists file-path vec keyword)))
+
+(defn add-rows-scaled [base target scale]
+  {:lhs (into {}
+          (remove (comp zero? val))
+          (merge-with + (:lhs target) (update-vals (:lhs base) #(* % scale))))
+   :rhs   (mapv +       (:rhs target) (mapv        #(* % scale) (:rhs base)))})
+
+(defn substitute [row v pivot]
+  (if-let [c (get (:lhs row) v)]
+    (add-rows-scaled pivot row (- 0 c))
+    row))
+
+(defn day7 [file-path sym]
+  (loop [equations (day7-init file-path) done {}]
+    (if (seq equations) 
+      (let [row (apply min-key (comp count :lhs) equations) 
+            equations (disj equations row)
+            [sym val] (first (:lhs row))
+            scaled-row (add-rows-scaled row {:lhs {} :rhs [0 0]} (/ 1 val))]
+          (recur
+            (into #{} (comp (map #(substitute % sym scaled-row)) (remove (comp empty? :lhs))) equations)
+            (assoc (update-vals done #(substitute % sym scaled-row)) sym scaled-row)))
+      (:rhs (done sym)))))
