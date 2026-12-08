@@ -2,6 +2,7 @@
 (require '[clojure.java.io :as io])
 (require '[clojure.string :as str])
 (require '[clojure.set :as set])
+(require '[clojure.math :as math])
 
 ; +---------+
 ; | Parsers |
@@ -24,10 +25,10 @@
       (mapv #(Character/digit % 16) line))))))
 
 ; Parse data from file into list of lists split by spaces (For day 6)
-(defn parse-list-lists [file-path outer-type parse]
+(defn parse-list-lists [file-path parse]
   (with-open [rdr (io/reader file-path)]
-    (doall (outer-type (for [line (line-seq rdr)] 
-      (doall (map parse (str/split (str/trim line) #"\s+"))))))))
+    (doall (for [line (line-seq rdr)] 
+      (doall (map parse (str/split (str/trim line) #"\s+")))))))
 
 ; +-------+
 ; | Day 1 |
@@ -220,7 +221,7 @@
 
 (defn form-connections-map [file-path]
   (let [result (atom {})]
-    (loop [raw (parse-list-lists file-path identity parse-long)]
+    (loop [raw (parse-list-lists file-path parse-long)]
       (if (empty? raw)
         result
         (let [current (first raw)]
@@ -273,7 +274,7 @@
           :else
             {:lhs {w 2 x -1 y -1} :rhs [0 0]})))
     #{}
-    (parse-list-lists file-path vec keyword)))
+    (parse-list-lists file-path keyword)))
 
 (defn add-rows-scaled [base target scale]
   {:lhs (into {}
@@ -281,9 +282,9 @@
           (merge-with + (:lhs target) (update-vals (:lhs base) #(* % scale))))
    :rhs   (mapv +       (:rhs target) (mapv        #(* % scale) (:rhs base)))})
 
-(defn substitute [row v pivot]
-  (if-let [c (get (:lhs row) v)]
-    (add-rows-scaled pivot row (- 0 c))
+(defn substitute [row sym pivot]
+  (if-let [val (get (:lhs row) sym)]
+    (add-rows-scaled pivot row (- 0 val))
     row))
 
 (defn day7 [file-path sym]
@@ -297,3 +298,36 @@
             (into #{} (comp (map #(substitute % sym scaled-row)) (remove (comp empty? :lhs))) equations)
             (assoc (update-vals done #(substitute % sym scaled-row)) sym scaled-row)))
       (:rhs (done sym)))))
+
+
+; +-------+
+; | Day 8 |
+; +-------+
+
+; Seed:   mrsnwqfb
+; Start:  1631
+; Length: 16
+
+(defn day8p1 [init start length]
+  (loop [string init index 0 size 1] 
+    (if (< (count string) (+ start length))
+      (let [x (range index (- index size) -1)]
+        (recur (apply str string (map #(get string %) x)) (+ index 2) (inc size)))
+      (apply str (map #(nth string %) (range (dec start) (+ (dec start) length)))))))
+
+; Solving x+x^2=2n, rounded up
+(defn find-triangular [n]
+  (+ 1 (quot (- (math/sqrt (+ 1 (* 8 n))) 1) 2)))
+
+(defn reduce-triangular-offset [n max]
+  (loop [index n]
+    (if (< index max) 
+      index
+      (let [tri (find-triangular (- index max))] 
+        (recur (+ max tri (- (quot (* tri (inc tri)) 2) index 2)))))))
+
+(defn day8p2 [init start length]
+  (apply str
+    (map 
+      #(get init (reduce-triangular-offset % (count init))) 
+      (range (dec start) (+ (dec start) length)))))
