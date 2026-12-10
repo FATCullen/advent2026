@@ -18,7 +18,7 @@
   (with-open [rdr (io/reader file-path)]
     (mapv #(BigInteger. (str/trim %) 2) (line-seq rdr))))
 
-; Parse data from file into vec of vecs of individual hex digits (For day 4/9)
+; Parse data from file into vec of vecs of individual hex digits (For day 4/9/10)
 (defn parse-list-digits [file-path]
   (with-open [rdr (io/reader file-path)]
     (doall (vec (for [line (line-seq rdr)] 
@@ -29,6 +29,9 @@
   (with-open [rdr (io/reader file-path)]
     (doall (for [line (line-seq rdr)] 
       (doall (map parse (str/split (str/trim line) #"\s+")))))))
+
+; No parser needed for day 5/8
+
 
 ; +-------+
 ; | Day 1 |
@@ -389,6 +392,9 @@
         (recur board 0 (inc y)))
       board)))
 
+; Part 2
+; ------
+
 (defn follow-path [board start origin]
   (loop [cur start previous origin]
     (let [[y x] cur
@@ -409,12 +415,12 @@
         (if (= tile 0)
           (let [adjacent (grab-adjacent board x y)
                 con-map (mapv contains? [c-below c-above c-right c-left] adjacent)
-                neighbors [[(dec y) x] [(inc y) x] [y (dec x)] [y (inc x)]]
+                neighbours [[(dec y) x] [(inc y) x] [y (dec x)] [y (inc x)]]
                 ending-pos (some identity (map
                   #(when %1 (let [end (follow-path board %2 [y x])]
-                    (when (some #{end} neighbors) end)))
-                  con-map neighbors))
-                ending-index (first (keep-indexed #(when (= %2 ending-pos) %1) neighbors))
+                    (when (some #{end} neighbours) end)))
+                  con-map neighbours))
+                ending-index (first (keep-indexed #(when (= %2 ending-pos) %1) neighbours))
                 block-map (mapv #(or %1 (zero? %2)) con-map adjacent)
                 replacement (when (some? ending-index) 
                   (get r-block (assoc block-map ending-index false)))]
@@ -431,3 +437,52 @@
       (if (= board new-board)
         (score-board new-board)
         (recur new-board)))))
+
+
+; +--------+
+; | Day 10 |
+; +--------+
+
+(defn adjacent-to [positions]
+ [(mapv #(vector (inc (first %)) (second %)) positions)
+  (mapv #(vector (dec (first %)) (second %)) positions)
+  (mapv #(vector (first %) (inc (second %))) positions)
+  (mapv #(vector (first %) (dec (second %))) positions)])
+
+(defn bfs-grid [grid start target]
+  (loop [queue (conj clojure.lang.PersistentQueue/EMPTY [start 0])
+         visited #{start}]
+    (if (empty? queue)
+      -1
+      (let [[curr dist] (peek queue)
+            new-queue (pop queue)]
+        (if (every? true? (mapv #(= target (get-in grid %)) curr))
+          dist
+          (let [new-cells
+                (remove visited
+                  (mapv (fn [adj] (mapv #(if (= 1 (get-in grid %2)) %1 %2) curr adj))
+                        (adjacent-to curr)))]
+            (recur 
+              (into new-queue (map #(vector % (inc dist)) new-cells))
+              (into visited new-cells))))))))
+
+(defn day10p1 [file-path]
+  (let [grid (parse-list-digits file-path) y 1]
+    (loop [x 0 sum 0]
+      (if-let [tile (get-in grid [y x])]
+        (if (= tile 2)
+          (recur (inc x) (+ sum (bfs-grid grid [[y x]] 3)))
+          (recur (inc x) sum))
+        sum))))
+
+; Part 2
+; ------
+
+(defn day10p2 [file-path]
+  (let [grid (parse-list-digits file-path) y 1]
+    (loop [x 0 starts []]
+      (if-let [tile (get-in grid [y x])]
+        (if (= tile 2)
+          (recur (inc x) (conj starts [y x]))
+          (recur (inc x) starts))
+        (bfs-grid grid starts 3)))))
