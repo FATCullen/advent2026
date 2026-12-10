@@ -13,18 +13,18 @@
   (with-open [rdr (io/reader file-path)]
     (doall (map #(parse-long %) (line-seq rdr)))))
 
-; Parse data from file into list as binary (For day 3)
+; Parse data from file into vec as binary (For day 3)
 (defn parse-binary [file-path]
   (with-open [rdr (io/reader file-path)]
     (mapv #(BigInteger. (str/trim %) 2) (line-seq rdr))))
 
-; Parse data from file into list of arrays of individual hex digits (For day 4)
+; Parse data from file into vec of vecs of individual hex digits (For day 4/9)
 (defn parse-list-digits [file-path]
   (with-open [rdr (io/reader file-path)]
     (doall (vec (for [line (line-seq rdr)] 
       (mapv #(Character/digit % 16) line))))))
 
-; Parse data from file into list of lists split by spaces (For day 6)
+; Parse data from file into list of lists split by spaces (For day 6/7)
 (defn parse-list-lists [file-path parse]
   (with-open [rdr (io/reader file-path)]
     (doall (for [line (line-seq rdr)] 
@@ -315,6 +315,9 @@
         (recur (apply str string (map #(get string %) x)) (+ index 2) (inc size)))
       (apply str (map #(nth string %) (range (dec start) (+ (dec start) length)))))))
 
+; Part 2
+; ------
+
 ; Solving x+x^2=2n, rounded up
 (defn find-triangular [n]
   (+ 1 (quot (- (math/sqrt (+ 1 (* 8 n))) 1) 2)))
@@ -331,3 +334,100 @@
     (map 
       #(get init (reduce-triangular-offset % (count init))) 
       (range (dec start) (+ (dec start) length)))))
+
+
+; +-------+
+; | Day 9 |
+; +-------+
+
+(defn score-board [board]
+  (loop [x 0 y 0 score 0]
+    (if-let [row (get board y)]
+      (if-let [tile (get row x)]
+        (let [tile (if (= 1 tile) 0 tile)]
+          (recur (inc x) y (+ score (* tile (+ 1 y (* 1000 x))))))
+        (recur 0 (inc y) score))
+      score)))
+
+(def c-below #{2  5  7 })
+(def c-above #{2  11 13})
+(def c-right #{3  5  11})
+(def c-left  #{3  7  13})
+
+; [up,down,left,right]
+(def r-block 
+ {[true true false false] 2
+  [true false true false] 13
+  [true false false true] 11
+  [false true true false] 7
+  [false true false true] 5
+  [false false true true] 3})
+
+; returns [up,down,left,right]
+(defn grab-adjacent [board x y]
+  (replace {nil 1} 
+      [(get (get board (dec y)) x)
+       (get (get board (inc y)) x)
+       (get (get board y) (dec x))
+       (get (get board y) (inc x))]))
+      
+(defn fill-tile [board x y]
+  (let [adjacent (grab-adjacent board x y)
+        con-map   (mapv contains? [c-below c-above c-right c-left] adjacent)
+        block-map (mapv #(or %1 (zero? %2)) con-map adjacent)]
+    (or (get r-block con-map) (get r-block block-map))))
+
+(defn day9p1 [init]
+  (loop [board init x 0 y 0]
+    (if-let [row (get board y)]
+      (if-let [tile (get row x)]
+        (if (= tile 0)
+          (if-let [replacement (fill-tile board x y)]
+            (recur (assoc-in board [y x] replacement) (max 0 (dec x)) (max 0 (dec y)))
+            (recur board (inc x) y))
+          (recur board (inc x) y))
+        (recur board 0 (inc y)))
+      board)))
+
+(defn follow-path [board start origin]
+  (loop [cur start previous origin]
+    (let [[y x] cur
+          tile (get-in board cur)]
+      (if (zero? tile)
+        cur
+        (let [con-map (mapv #(contains? % tile) [c-above c-below c-left c-right])
+              candidates [[(dec y) x] [(inc y) x] [y (dec x)] [y (inc x)]]
+              new-pos (first (remove #{previous} 
+                (keep (fn [[connected? candidate]] (when connected? candidate))
+                (map vector con-map candidates))))]
+          (recur new-pos cur))))))
+
+(defn refine-hamiltonian [init]
+  (loop [board init x 0 y 0]
+    (if-let [row (get board y)]
+      (if-let [tile (get row x)]
+        (if (= tile 0)
+          (let [adjacent (grab-adjacent board x y)
+                con-map (mapv contains? [c-below c-above c-right c-left] adjacent)
+                neighbors [[(dec y) x] [(inc y) x] [y (dec x)] [y (inc x)]]
+                ending-pos (some identity (map
+                  #(when %1 (let [end (follow-path board %2 [y x])]
+                    (when (some #{end} neighbors) end)))
+                  con-map neighbors))
+                ending-index (first (keep-indexed #(when (= %2 ending-pos) %1) neighbors))
+                block-map (mapv #(or %1 (zero? %2)) con-map adjacent)
+                replacement (when (some? ending-index) 
+                  (get r-block (assoc block-map ending-index false)))]
+            (if replacement
+              (recur (assoc-in board [y x] replacement) (inc x) y)
+              (recur board (inc x) y)))
+          (recur board (inc x) y))
+        (recur board 0 (inc y)))
+      board)))
+
+(defn day9p2 [file-path]
+  (loop [board (parse-list-digits file-path)]
+    (let [new-board (refine-hamiltonian (day9p1 board))]
+      (if (= board new-board)
+        (score-board new-board)
+        (recur new-board)))))
