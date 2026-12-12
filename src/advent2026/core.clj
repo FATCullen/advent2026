@@ -24,7 +24,7 @@
     (doall (vec (for [line (line-seq rdr)] 
       (mapv #(Character/digit % 16) line))))))
 
-; Parse data from file into list of lists split by spaces (For day 6/7)
+; Parse data from file into list of lists split by spaces (For day 6/7/11)
 (defn parse-list-lists [file-path parse]
   (with-open [rdr (io/reader file-path)]
     (doall (for [line (line-seq rdr)] 
@@ -486,3 +486,76 @@
           (recur (inc x) (conj starts [y x]))
           (recur (inc x) starts))
         (bfs-grid grid starts 3)))))
+
+
+; +--------+
+; | Day 11 |
+; +--------+
+
+(defn parse-instruction-token [token]
+  (if (re-matches #"-?\d+" token)
+    (parse-long token)
+    (symbol token)))
+
+(defmacro rearrange-input-p1 
+  ([target _eq lhs op rhs _if c-lhs c-op c-rhs]
+    `(if (~c-op ~c-lhs ~c-rhs) (~op ~lhs ~rhs) ~target))
+  ([target _eq lhs op rhs]
+    `(~op ~lhs ~rhs)))
+
+(defn day11p1 [file-path start]
+  (loop [program (parse-list-lists file-path parse-instruction-token) acc start] 
+    (if (empty? program)
+      acc
+      (recur 
+        (rest program) 
+        (eval (list 'let ['acc acc] 
+          (macroexpand (cons 'rearrange-input-p1 (first program)))))))))
+
+; Part 2
+; ------
+
+(defn combine-ranges [ranges]
+  (loop [sorted (sort-by first ranges) result []]
+    (if-let [curr (first sorted)]
+      (if-let [prev (peek result)]
+        (if (<= (first curr) (inc (second prev)))
+          (recur (rest sorted)
+                 (conj (pop result)
+                       [(first prev) (max (second prev) (second curr))]))
+          (recur (rest sorted) (conj result curr)))
+        (recur (rest sorted) [curr]))
+      result)))
+
+(defn apply-invert-inst [range lhs op rhs]
+  (sort (if (= lhs 'acc) 
+    (map #(- % rhs) range) 
+    (map #(- lhs %) range))))
+
+(defn split-range-before [[low high] op threshold]
+  (if (= op '<)
+    (when (< low threshold) [low (min high (dec threshold))])
+    (when (> high threshold) [(max low (inc threshold)) high])))
+
+(defn split-range-after [[low high] op threshold]
+  (if (= op '<)
+     (when (>= high threshold) [(max low threshold) high])
+     (when (<= low threshold) [low (min high threshold)])))
+
+(defn invert-instruction
+  ([result _target _eq lhs op rhs _if c-lhs c-op c-rhs]
+    (combine-ranges (mapcat 
+        #(let [executed (split-range-before (apply-invert-inst % lhs op rhs) c-op c-rhs)
+               unchanged (split-range-after % c-op c-rhs)]
+          (remove nil? [executed unchanged])) result)))
+  ([result _target _eq lhs op rhs]
+    (into #{} (map #(apply-invert-inst % lhs op rhs) result))))
+
+(defn day11p2 [file-path start]
+  (loop [program (reverse (parse-list-lists file-path parse-instruction-token))
+         acc [[start start]]]
+    (if (empty? program)
+      (reduce + (map #(+ 1 (- (second %) (first %))) acc))
+      (recur 
+        (rest program)
+        (apply invert-instruction acc (first program))))))
